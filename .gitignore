@@ -1,0 +1,16 @@
+.claude
+SPEC.md
+lada
+venv
+rife/*.pkl
+rife/*.py
+weights/
+tmp_test/
+*.mp4
+
+# Python build / cache
+__pycache__/
+*.egg-info/
+build/
+dist/
+*.pyc

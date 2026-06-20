@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wy-video-mosaic-restore"
+version = "0.1.0"
+description = "Streaming video restoration CLI: mosaic removal -> upscale -> frame interpolation -> AV1 encode"
+requires-python = ">=3.11"
+# NOTE: torch / torchvision must be installed from a CUDA-enabled index
+# (e.g. --index-url https://download.pytorch.org/whl/cu130); a plain pip install
+# fetches CPU-only builds. Everything else (including nvidia-vfx) is on standard
+# PyPI. mmcv / mmcv-full is intentionally NOT a dependency (not needed).
+dependencies = [
+    "numpy>=1.26",
+    "tqdm>=4.66",
+    "torch>=2.4",
+    "torchvision>=0.19",
+    "nvidia-vfx>=0.1.0",
+    "ultralytics>=8.3",
+    "opencv-python>=4.9",
+    "av>=16.1.0",
+    "mmengine>=0.10",
+]
+
+[project.optional-dependencies]
+# Enables --compile (torch.compile). On Windows this needs triton-windows; on
+# Linux Triton ships with torch, so the marker installs nothing extra there.
+#   pip install -e ".[compile]"
+compile = ["triton-windows; sys_platform == 'win32'"]
+
+[project.scripts]
+wy-video-mosaic-restore = "video_restore.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["video_restore*"]
