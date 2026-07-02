@@ -22,12 +22,31 @@ The frame interpolation is done by [RIFE](https://github.com/hzwer/Practical-RIF
 
 - NVIDIA GPU and a recent driver on Windows or Linux (but not WSL2, see [Platform Notes](#platform-notes) below)
 - Python 3.11+.
-- `ffmpeg` and `ffprobe` on PATH (with `av1_nvenc` support).
+- `ffmpeg` and `ffprobe` on PATH, built with `av1_nvenc` support (see below).
 - The Python dependencies are installed by the steps below.
+
+If you need to install the latest ffmpeg with `av1_nvenc` support:
+
+- On **Windows**, install with `winget install ffmpeg`.
+- On **Linux**, grab a current static build from [BtbN](https://github.com/BtbN/FFmpeg-Builds/releases).
 
 ## Installation
 
-Run from the repo root.
+### Quick setup (recommended)
+
+From the repo root, run the setup script for your OS. It completes all the steps for you:
+
+```
+.\setup.ps1     # Windows
+./setup.sh      # Linux
+```
+
+When it finishes, activate the environment (`.\venv\Scripts\Activate.ps1` on Windows,
+`source venv/bin/activate` on Linux) and skip to [Verify](#6-verify).
+
+### Manual setup
+
+Prefer to do it by hand? Run the steps below from the repo root.
 
 ### 1. Create and activate a virtual environment
 
@@ -67,21 +86,7 @@ And download the two model files and place them in the `./lada/model_weights/` d
 - https://huggingface.co/ladaapp/lada/resolve/main/lada_mosaic_detection_model_v4_fast.pt
 - https://huggingface.co/ladaapp/lada/resolve/main/lada_mosaic_restoration_model_generic_v1.2.pth
 
-### 5. Get RIFE 4.26 weights
-
-Download the v4.26 model zip file from the Practical-RIFE model list (a Google Drive
-archive, link can be found on [the RIFE project page](https://github.com/hzwer/Practical-RIFE))
-and place its `flownet.pkl` at `./rife/flownet.pkl`:
-
-```
-rife/
-  flownet.pkl
-```
-
-Only the weights file is needed -- the RIFE model code is already vendored under
-`video_restore/rife_model/`.
-
-### 6. (Optional) Higher-quality upscaler weights
+### 5. (Optional) Higher-quality upscaler weights
 
 The default upscaler (`nvvfx`) needs no weights. For better quality, use a
 Real-ESRGAN / ESRGAN-family model: download a `.pth` and select it at runtime
@@ -90,13 +95,17 @@ with `--upscaler realesrgan --upscale-model PATH`. For example the official
 The model code is vendored, so only the `.pth` is needed. See
 [Upscalers](#upscalers) for compatible models.
 
-### 7. Verify
+### 6. Verify
 
 ```
 wy-video-mosaic-restore --input your_video.mp4 --dry-run
 ```
 
-This probes the input and prints the planned pipeline without doing any work.
+This probes the input, prints the planned pipeline, and runs preflight checks
+without doing any work. The checks confirm your install is actually usable:
+ffmpeg has the chosen encoder (e.g. `av1_nvenc`), PyTorch sees a CUDA GPU, and
+the lada / RIFE / upscaler model weights are present. It exits non-zero if any
+check fails, so it doubles as an install test.
 
 ## Usage
 
@@ -116,7 +125,7 @@ wy-video-mosaic-restore --input movie.mp4 --dry-run
 # Upscale + interpolate only, skip mosaic removal
 wy-video-mosaic-restore --input clip.mp4 --skip-mosaic
 
-# Higher-quality upscaling with Real-ESRGAN instead of nvidia-vfx
+# Higher quality upscaling with Real-ESRGAN instead of nvidia-vfx
 wy-video-mosaic-restore --input clip.mp4 --upscale 4 \
     --upscaler realesrgan --upscale-model RealESRGAN_x4plus.pth
 

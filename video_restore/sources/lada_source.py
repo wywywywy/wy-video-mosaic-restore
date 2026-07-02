@@ -114,5 +114,18 @@ def _resolve_restoration(name_or_path: str, ModelFiles) -> tuple[str, str]:
     )
 
 
+def resolve_lada_model_paths(cfg: RunConfig) -> tuple[str, str]:
+    """Resolve (detection_path, restoration_path) without loading the models.
+
+    Used by the preflight check. Raises ImportError if the lada sub-repo isn't
+    present, or FileNotFoundError if a named model's weights are missing.
+    """
+    _ensure_lada_importable(cfg)
+    from lada import ModelFiles
+    detect_path = _resolve_detection(cfg.detect_model, ModelFiles)
+    _, restore_path = _resolve_restoration(cfg.lada_model, ModelFiles)
+    return detect_path, restore_path
+
+
 def build_lada_source(cfg: RunConfig, info: VideoInfo) -> LadaSource:
     return LadaSource(cfg, info)

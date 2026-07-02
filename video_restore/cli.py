@@ -120,8 +120,10 @@ def main(argv: list[str] | None = None) -> int:
     print("\n".join(plan))
 
     if cfg.dry_run:
+        from .preflight import run_preflight
+        ok = run_preflight(cfg, log)
         print("\n(dry run - nothing executed)")
-        return 0
+        return 0 if ok else 1
 
     try:
         pipeline.run(cfg, info, log)
