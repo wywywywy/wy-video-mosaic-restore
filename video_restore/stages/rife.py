@@ -7,7 +7,7 @@ memory stays constant regardless of clip length.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import numpy as np
@@ -52,33 +52,41 @@ class RifeInterpolator:
         merged = self.model(torch.cat((p0, p1), 1), timestep, _SCALE_LIST)
         return merged[:, :, :h, :w].clamp(0, 1).float()
 
-    @torch.inference_mode()
     def stream(self, frames: Iterator[torch.Tensor], multiplier: int) -> Iterator[torch.Tensor]:
-        """Yield interpolated stream. For N=multiplier, inserts N-1 frames per gap.
+        return interpolation_stream(self.interpolate, frames, multiplier)
 
-        Output count = num_input * N exactly: each input frame contributes itself
-        plus N-1 frames toward the next; the final frame is duplicated N-1 times so
-        the output duration equals the input video duration (output fps = in fps * N),
-        keeping A/V in sync without progressive drift.
-        """
-        if multiplier <= 1:
-            yield from frames
-            return
-        timesteps = [i / multiplier for i in range(1, multiplier)]
-        prev: torch.Tensor | None = None
-        for cur in frames:
-            if prev is None:
-                yield cur
-                prev = cur
-                continue
-            for t in timesteps:
-                yield self.interpolate(prev, cur, t)
+
+@torch.inference_mode()
+def interpolation_stream(interpolate: Callable[[torch.Tensor, torch.Tensor, float], torch.Tensor],
+                         frames: Iterator[torch.Tensor], multiplier: int) -> Iterator[torch.Tensor]:
+    """Yield interpolated stream. For N=multiplier, inserts N-1 frames per gap.
+
+    Shared by every interpolator backend (RIFE, nvvfx); `interpolate(prev, cur, t)`
+    takes/returns (1,3,H,W) float[0,1] on device.
+
+    Output count = num_input * N exactly: each input frame contributes itself
+    plus N-1 frames toward the next; the final frame is duplicated N-1 times so
+    the output duration equals the input video duration (output fps = in fps * N),
+    keeping A/V in sync without progressive drift.
+    """
+    if multiplier <= 1:
+        yield from frames
+        return
+    timesteps = [i / multiplier for i in range(1, multiplier)]
+    prev: torch.Tensor | None = None
+    for cur in frames:
+        if prev is None:
             yield cur
             prev = cur
-        # Tail: pad the last frame so total == num_input * N (exact duration match).
-        if prev is not None:
-            for _ in range(multiplier - 1):
-                yield prev
+            continue
+        for t in timesteps:
+            yield interpolate(prev, cur, t)
+        yield cur
+        prev = cur
+    # Tail: pad the last frame so total == num_input * N (exact duration match).
+    if prev is not None:
+        for _ in range(multiplier - 1):
+            yield prev
 
 
 def frame_to_tensor(frame_rgb_uint8: np.ndarray | torch.Tensor, device: torch.device) -> torch.Tensor:

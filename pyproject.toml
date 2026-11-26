@@ -16,8 +16,8 @@ dependencies = [
     "tqdm>=4.66",
     "torch>=2.4",
     "torchvision>=0.19",
-    "nvidia-vfx>=0.1.0",
-    "ultralytics>=8.3",
+    "nvidia-vfx>=0.2.0",  # 0.2 adds VideoFrameGeneration
+    "ultralytics>=8.4.4,<=8.4.65",  # lada breaks on newer (drops cfg `half`); lada pins 8.4.4
     "opencv-python>=4.9",
     "av>=16.1.0",
     "mmengine>=0.10",

@@ -1,4 +1,4 @@
-"""Pipeline orchestration: source -> upscale -> rife -> encode -> remux audio.
+"""Pipeline orchestration: source -> upscale -> interpolate -> encode -> remux audio.
 
 Stages are added incrementally (see SPEC.md steps). Right now this supports:
   * --dry-run plan description
@@ -20,7 +20,8 @@ from tqdm import tqdm
 
 from .config import RunConfig
 from .io.ffprobe import VideoInfo
-from .io.encoder import Encoder, ThreadedWriter, build_encoder_args, ensure_encoder_available
+from .io.encoder import (Encoder, ThreadedWriter, build_encoder_args,
+                         ensure_encoder_available, output_pix_fmt)
 from .io import audio
 from .sources import ffmpeg_source
 from .utils.color import to_rgb24_bytes
@@ -30,6 +31,12 @@ def output_fps(info: VideoInfo, cfg: RunConfig) -> Fraction:
     return info.fps_exact * cfg.rife_multiplier
 
 
+def _interp_label(cfg: RunConfig) -> str:
+    if cfg.interpolator == "nvvfx":
+        return f"nvidia-vfx frame generation, mode {cfg.interp_mode}"
+    return "RIFE 4.26"
+
+
 def describe_plan(cfg: RunConfig, info: VideoInfo) -> list[str]:
     out_fps = output_fps(info, cfg)
     out_w = info.width * (cfg.upscale if cfg.upscale > 1 else 1)
@@ -37,7 +44,7 @@ def describe_plan(cfg: RunConfig, info: VideoInfo) -> list[str]:
     stages = []
     stages.append("decode (ffmpeg)" if cfg.skip_mosaic else f"mosaic removal (lada {cfg.lada_model} / detect {cfg.detect_model})")
     stages.append(f"upscale x{cfg.upscale} ({cfg.upscaler})" if cfg.upscale > 1 else "upscale: skipped")
-    stages.append(f"interpolate x{cfg.rife_multiplier} (RIFE 4.26)" if cfg.rife_multiplier > 1 else "interpolate: skipped")
+    stages.append(f"interpolate x{cfg.rife_multiplier} ({_interp_label(cfg)})" if cfg.rife_multiplier > 1 else "interpolate: skipped")
     enc = " ".join(build_encoder_args(cfg.encoder, cfg.encoder_preset, cfg.encode_cq))
     return [
         f"input        : {info.path}  ({info.width}x{info.height} @ {float(info.fps_exact):.3f}fps, "
@@ -47,7 +54,7 @@ def describe_plan(cfg: RunConfig, info: VideoInfo) -> list[str]:
         f"device       : {cfg.device}  fp16={cfg.fp16}",
         "stages       :",
         *[f"  {i+1}. {s}" for i, s in enumerate(stages)],
-        f"encoder      : {enc}  -> {out_w}x{out_h} rgb24 pipe",
+        f"encoder      : {enc}  -> {out_w}x{out_h} {output_pix_fmt(cfg.encoder)} bt709",
     ]
 
 
@@ -94,6 +101,7 @@ def run(cfg: RunConfig, info: VideoInfo, log: logging.Logger,
     out_w, out_h = info.width, info.height
     total = info.frame_count
     upscaler = None
+    interp = None
 
     # --- Stage 2: build upscaler (may degrade to None -> upscale-off) ---
     if cfg.upscale > 1:
@@ -124,10 +132,17 @@ def run(cfg: RunConfig, info: VideoInfo, log: logging.Logger,
                 stream = (upscaler(t) for t in stream)
 
             if use_rife:
-                from .stages.rife import RifeInterpolator
-                log.info("loading RIFE 4.26 (%s, fp16=%s)", cfg.rife_weights, cfg.fp16)
-                rife = RifeInterpolator(cfg.rife_weights, cfg.device, cfg.fp16)
-                stream = rife.stream(stream, cfg.rife_multiplier)
+                if cfg.interpolator == "nvvfx":
+                    from .stages import nvvfx_interp
+                    interp = nvvfx_interp.build(out_w, out_h, _device_index(cfg.device),
+                                                cfg.interp_mode)
+                    if interp is None:
+                        log.warning("falling back to RIFE 4.26 for interpolation")
+                if interp is None:
+                    from .stages.rife import RifeInterpolator
+                    log.info("loading RIFE 4.26 (%s, fp16=%s)", cfg.rife_weights, cfg.fp16)
+                    interp = RifeInterpolator(cfg.rife_weights, cfg.device, cfg.fp16)
+                stream = interp.stream(stream, cfg.rife_multiplier)
                 total = info.frame_count * cfg.rife_multiplier
 
             frames = (tensor_to_rgb_uint8(t) for t in stream)
@@ -163,6 +178,8 @@ def run(cfg: RunConfig, info: VideoInfo, log: logging.Logger,
             source_gen.close()
         if upscaler is not None:
             upscaler.close()
+        if interp is not None and hasattr(interp, "close"):
+            interp.close()
         if lada_src is not None:
             lada_src.close()
         if not encode_done:

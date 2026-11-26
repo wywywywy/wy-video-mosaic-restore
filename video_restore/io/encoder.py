@@ -42,6 +42,29 @@ def build_encoder_args(encoder: str, preset: str, cq: int) -> list[str]:
     return ["-c:v", encoder, "-crf", str(cq)]
 
 
+# 10-bit output for the AV1 encoders (less banding, near-free in size/speed).
+# nvenc takes p010le; the software encoders take planar yuv420p10le. Unknown
+# encoders stay 8-bit since we can't know what they accept.
+_PIX_FMT = {"av1_nvenc": "p010le", "libsvtav1": "yuv420p10le", "libaom-av1": "yuv420p10le"}
+
+
+def output_pix_fmt(encoder: str) -> str:
+    return _PIX_FMT.get(encoder, "yuv420p")
+
+
+def build_color_args(encoder: str) -> list[str]:
+    """RGB->YUV with the BT.709 matrix (swscale defaults to BT.601) in limited
+    range, and tag the stream so players don't have to guess."""
+    pix_fmt = output_pix_fmt(encoder)
+    return [
+        "-vf", (f"scale=out_color_matrix=bt709:out_range=tv,format={pix_fmt},"
+                "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"),
+        "-pix_fmt", pix_fmt,
+        "-colorspace", "bt709", "-color_primaries", "bt709",
+        "-color_trc", "bt709", "-color_range", "tv",
+    ]
+
+
 def _list_encoders() -> dict[str, str]:
     """Map encoder name -> 6-char flag string (first char 'V'=video, 'A'=audio)."""
     proc = subprocess.run([_ffmpeg_bin(), "-hide_banner", "-encoders"],
@@ -78,7 +101,7 @@ class Encoder:
         height: int,
         fps: Fraction | float,
         encoder: str = "av1_nvenc",
-        preset: str = "p7",
+        preset: str = "p4",
         cq: int = 24,
         verbose: bool = False,
     ):
@@ -107,8 +130,8 @@ class Encoder:
             "-s", f"{self.width}x{self.height}",
             "-r", rate,
             "-i", "-",
+            *build_color_args(self.encoder),
             *build_encoder_args(self.encoder, self.preset, self.cq),
-            "-pix_fmt", "yuv420p",
             "-r", rate,
             str(self.out_path),
         ]

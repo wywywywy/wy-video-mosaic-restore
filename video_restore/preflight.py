@@ -56,13 +56,19 @@ def _check_upscaler(cfg: RunConfig) -> str:
     return f"'{cfg.upscaler}' (no weights needed)"
 
 
-def _check_rife(cfg: RunConfig) -> str:
+def _check_interp(cfg: RunConfig) -> str:
     if cfg.rife_multiplier <= 1:
         return "disabled (--rife-multiplier 1)"
     p = Path(cfg.rife_weights)
+    if cfg.interpolator == "nvvfx":
+        # Import-only check; load() needs real frame dims and happens at run time.
+        # A missing RIFE file isn't fatal here, it only removes the fallback.
+        from nvvfx import VideoFrameGeneration  # noqa: F401
+        fallback = f"RIFE fallback at {p}" if p.is_file() else "no RIFE fallback (weights missing)"
+        return f"'nvvfx' mode {cfg.interp_mode} ({fallback})"
     if not p.is_file():
         raise FileNotFoundError(f"RIFE weights not found at {p}")
-    return f"weights at {p}"
+    return f"rife, weights at {p}"
 
 
 _CHECKS = [
@@ -70,7 +76,7 @@ _CHECKS = [
     ("PyTorch / GPU", _check_torch),
     ("mosaic (lada)", _check_lada),
     ("upscaler", _check_upscaler),
-    ("interpolation (RIFE)", _check_rife),
+    ("interpolation", _check_interp),
 ]
 
 

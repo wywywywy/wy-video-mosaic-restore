@@ -36,7 +36,11 @@ def validate(s: dict, inp: Path | None, out: Path | None, env: Env,
         if s.get("compile") and not env.triton:
             errors.append("torch.compile needs Triton (pip install -e \".[compile]\").")
     if int(s["rife_multiplier"]) > 1 and not Path(s["rife_weights"]).is_file():
-        errors.append(f"RIFE weights not found: {s['rife_weights']}")
+        if s["interpolator"] == "rife":
+            errors.append(f"RIFE weights not found: {s['rife_weights']}")
+        else:
+            warns.append("RIFE weights not found, so there is no fallback if "
+                         "NVIDIA frame generation fails to load.")
     if not s["skip_mosaic"]:
         for label, name, known in (("Detection", s["detect_model"], env.detect_models),
                                    ("Restoration", s["lada_model"], env.restore_models)):
@@ -197,9 +201,17 @@ class SettingsForm(QWidget):
 
         # --- interpolation ---
         self.rife = _factor_combo([("Off", 1), ("2x", 2), ("4x", 4)])
-        g_rife = QGroupBox("Frame interpolation (RIFE 4.26)")
+        self.interpolator = QComboBox()
+        self.interpolator.addItem("RIFE 4.26", "rife")
+        self.interpolator.addItem("NVIDIA Frame Generation (RTX)", "nvvfx")
+        self.interp_mode = QComboBox()
+        for m in ("LOW", "MEDIUM", "HIGH"):
+            self.interp_mode.addItem(m.capitalize(), m)
+        g_rife = QGroupBox("Frame interpolation")
         f = QFormLayout(g_rife)
         f.addRow("Multiplier", self.rife)
+        f.addRow("Backend", self.interpolator)
+        f.addRow("NVIDIA quality", self.interp_mode)
 
         # --- encode ---
         self.encoder = QComboBox(editable=True)
@@ -257,6 +269,8 @@ class SettingsForm(QWidget):
                     self.upscale.currentIndexChanged, self.upscaler.currentIndexChanged,
                     self.upscale_model.textChanged, self.tile.valueChanged,
                     self.compile.toggled, self.rife.currentIndexChanged,
+                    self.interpolator.currentIndexChanged,
+                    self.interp_mode.currentIndexChanged,
                     self.encoder.currentTextChanged, self.preset.currentTextChanged,
                     self.cq.valueChanged, self.device.textChanged, self.fp16.toggled,
                     self.rife_weights.textChanged, self.temp_dir.textChanged,
@@ -287,6 +301,8 @@ class SettingsForm(QWidget):
             self.tile.setValue(int(s["upscale_tile"]))
             self.compile.setChecked(bool(s["compile"]))
             _set_combo_data(self.rife, int(s["rife_multiplier"]))
+            _set_combo_data(self.interpolator, s["interpolator"])
+            _set_combo_data(self.interp_mode, s["interp_mode"])
             self.encoder.setCurrentText(s["encoder"])
             self._refresh_presets()
             self.preset.setCurrentText(str(s["encoder_preset"]))
@@ -314,6 +330,8 @@ class SettingsForm(QWidget):
             "upscale_tile": self.tile.value(),
             "compile": self.compile.isChecked(),
             "rife_multiplier": self.rife.currentData(),
+            "interpolator": self.interpolator.currentData(),
+            "interp_mode": self.interp_mode.currentData(),
             "encoder": self.encoder.currentText().strip(),
             "encoder_preset": self.preset.currentText().strip(),
             "encode_cq": self.cq.value(),
@@ -348,7 +366,7 @@ class SettingsForm(QWidget):
         self.preset.setToolTip(tip)
         if not was:
             # Encoder changed by the user: keep the value if it still fits.
-            self.preset.setCurrentText(cur if cur in items else ("p7" if enc == "av1_nvenc" else "6"))
+            self.preset.setCurrentText(cur if cur in items else ("p4" if enc == "av1_nvenc" else "6"))
         self._loading = was
 
     def _on_edit(self, *_):
@@ -362,6 +380,9 @@ class SettingsForm(QWidget):
         up_on = int(s["upscale"]) > 1
         esr = s["upscaler"] == "realesrgan"
         self.upscaler.setEnabled(up_on)
+        interp_on = int(s["rife_multiplier"]) > 1
+        self.interpolator.setEnabled(interp_on)
+        self.interp_mode.setEnabled(interp_on and s["interpolator"] == "nvvfx")
         self.upscale_model.setEnabled(up_on and esr)
         self.tile.setEnabled(up_on and esr)
         self.compile.setEnabled(up_on and esr and self.env.triton)

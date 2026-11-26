@@ -40,13 +40,19 @@ def build_parser() -> argparse.ArgumentParser:
                         "~20s warmup; worth it for long videos")
     p.add_argument("--rife-multiplier", type=int, choices=[1, 2, 4], default=2,
                    help="Frame interpolation factor (default: 2; 1 = skip)")
+    p.add_argument("--interpolator", type=str, choices=["rife", "nvvfx"], default="nvvfx",
+                   help="Interpolation backend: nvvfx (NVIDIA VideoFrameGeneration, "
+                        "default; RTX only, falls back to RIFE if it fails to load) "
+                        "or rife (RIFE 4.26)")
+    p.add_argument("--interp-mode", type=str, choices=["LOW", "MEDIUM", "HIGH"],
+                   default="HIGH", help="nvvfx interpolation quality mode (default: HIGH)")
 
     p.add_argument("--encode-cq", type=int, default=24,
                    help="AV1 quality, lower = better (default: 24)")
     p.add_argument("--encoder", type=str, default="av1_nvenc",
                    help="Video encoder (default: av1_nvenc; e.g. libsvtav1)")
-    p.add_argument("--encoder-preset", type=str, default="p7",
-                   help="Encoder speed/quality preset (default: p7 for av1_nvenc)")
+    p.add_argument("--encoder-preset", type=str, default="p4",
+                   help="Encoder speed/quality preset (default: p4 for av1_nvenc)")
 
     p.add_argument("--lada-model", type=str, default="basicvsrpp-v1.2",
                    help="Mosaic restoration model name or path (default: basicvsrpp-v1.2)")
@@ -105,6 +111,8 @@ def args_to_config(args: argparse.Namespace) -> RunConfig:
         upscale_tile=args.upscale_tile,
         compile=args.compile,
         rife_multiplier=args.rife_multiplier,
+        interpolator=args.interpolator,
+        interp_mode=args.interp_mode,
         skip_mosaic=args.skip_mosaic,
         lada_model=args.lada_model,
         detect_model=args.detect_model,

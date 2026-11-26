@@ -76,7 +76,8 @@ def settings_summary(s: dict) -> str:
     if int(s.get("upscale", 1)) > 1:
         parts.append(f"{s.get('upscaler')} {s.get('upscale')}x")
     if int(s.get("rife_multiplier", 1)) > 1:
-        parts.append(f"RIFE {s.get('rife_multiplier')}x")
+        name = "NVIDIA FG" if s.get("interpolator") == "nvvfx" else "RIFE"
+        parts.append(f"{name} {s.get('rife_multiplier')}x")
     parts.append(f"{s.get('encoder')} q{s.get('encode_cq')}")
     return " · ".join(parts)
 

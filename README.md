@@ -35,7 +35,7 @@ A script to remove mosaic and upscale (e.g. 1080p to 4k) and frame interpolate (
 It takes a video and runs, in a single pass:
 
 ```
-mosaic removal (lada) -> upscale (nvidia-vfx or Real-ESRGAN) -> frame interpolation (RIFE 4.26) -> AV1 encode
+mosaic removal (lada) -> upscale (nvidia-vfx or Real-ESRGAN) -> frame interpolation (nvidia-vfx or RIFE 4.26) -> AV1 encode
 ```
 
 Frames flow one at a time with constant memory (no whole-video buffering, no
@@ -46,7 +46,7 @@ The mosaic detection & removal are done by [Lada](https://github.com/ladaapp/lad
 
 The upscaling is pluggable. The default backend is [NVIDIA VFX](https://pypi.org/project/nvidia-vfx/) (NVIDIA Video Super Resolution). For (slightly) higher quality you can use [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (and other ESRGAN-family models) with `--upscaler realesrgan`. See [Upscalers](#upscalers) below.
 
-The frame interpolation is done by [RIFE](https://github.com/hzwer/Practical-RIFE).
+The frame interpolation is pluggable. The default backend is NVIDIA VFX Frame Generation (RTX only; falls back to RIFE if it fails to load). [RIFE 4.26](https://github.com/hzwer/Practical-RIFE) is available with `--interpolator rife`.
 
 ## Requirements
 
@@ -146,7 +146,7 @@ wy-video-mosaic-restore --input INPUT [options]
 Examples:
 
 ```
-# Default: mosaic removal + 2x upscale + 2x interpolation, AV1 CQ 24
+# Default: mosaic removal + 2x upscale + 2x interpolation, AV1 CQ 24 (p4)
 wy-video-mosaic-restore --input movie.mp4
 
 # Print the plan and exit, do nothing
@@ -179,9 +179,11 @@ wy-video-mosaic-restore --input clip.mp4 --encoder libaom-av1 --encoder-preset 6
 | `--upscale-tile INT`        | 0                      | Tile size to bound VRAM (0 = no tiling)                                     |
 | `--compile`                 | off                    | torch.compile the upscaler (~15% faster; needs triton, ~20s warmup)         |
 | `--rife-multiplier {1,2,4}` | 2                      | Interpolation factor (1 = skip)                                             |
+| `--interpolator NAME`       | `nvvfx`                | Interpolation backend: `nvvfx` (NVIDIA Frame Generation) or `rife`          |
+| `--interp-mode MODE`        | `HIGH`                 | nvvfx interpolation quality: `LOW`, `MEDIUM`, `HIGH`                        |
 | `--encode-cq INT`           | 24                     | AV1 quality, lower = better                                                 |
 | `--encoder NAME`            | `av1_nvenc`            | Video encoder (`av1_nvenc`, `libaom-av1`, `libsvtav1` if built)             |
-| `--encoder-preset NAME`     | `p7`                   | Encoder preset (nvenc `p1`-`p7`; aom/svt `0`-`8`)                           |
+| `--encoder-preset NAME`     | `p4`                   | Encoder preset (nvenc `p1`-`p7`; aom/svt `0`-`8`)                           |
 | `--lada-model NAME/PATH`    | `basicvsrpp-v1.2`      | Mosaic restoration model                                                    |
 | `--detect-model NAME/PATH`  | `v4-fast`              | Mosaic detection model                                                      |
 | `--skip-mosaic`             | off                    | Skip the lada stage                                                         |
@@ -238,8 +240,8 @@ the GUI cancels the running job cleanly.
 | -------------- | -------------------- | -------------------------------------------------------- |
 | Mosaic removal | lada `FrameRestorer` | Decodes internally, yields restored frames one at a time |
 | Upscale        | pluggable backend    | `nvvfx` or `realesrgan`; stays on GPU (see Upscalers)    |
-| Interpolation  | RIFE 4.26 (vendored) | 2-frame rolling buffer on GPU                            |
-| Encode         | ffmpeg `av1_nvenc`   | rawvideo rgb24 piped to stdin                            |
+| Interpolation  | pluggable backend    | `nvvfx` (default) or RIFE 4.26 (vendored); stays on GPU  |
+| Encode         | ffmpeg `av1_nvenc`   | rgb24 piped in; 10-bit 4:2:0, BT.709-tagged output       |
 | Audio          | ffmpeg `-c:a copy`   | Remuxed from the original in a final pass                |
 
 lada produces CPU BGR frames; everything between upscale and RIFE stays on the

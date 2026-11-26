@@ -27,6 +27,8 @@ class RunConfig:
     upscale_tile: int = 0               # tile size for tiled inference (0 = no tiling)
     compile: bool = False               # torch.compile the upscale model (needs triton)
     rife_multiplier: int = 2
+    interpolator: str = "nvvfx"        # rife | nvvfx (NVIDIA VideoFrameGeneration)
+    interp_mode: str = "HIGH"          # nvvfx quality mode: LOW | MEDIUM | HIGH
 
     # Mosaic removal
     skip_mosaic: bool = False
@@ -36,7 +38,7 @@ class RunConfig:
 
     # Encoding
     encoder: str = "av1_nvenc"
-    encoder_preset: str = "p7"
+    encoder_preset: str = "p4"
     encode_cq: int = 24
 
     # Runtime
