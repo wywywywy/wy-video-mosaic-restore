@@ -19,9 +19,9 @@ echo "Installing PyTorch..."
 "$PY" -m pip install --upgrade pip
 "$PY" -m pip install torch torchvision --index-url "$CUDA_INDEX"
 
-# 3. This package and its dependencies
+# 3. This package and its dependencies (plus the GUI)
 echo "Installing wy-video-mosaic-restore..."
-"$PY" -m pip install -e .
+"$PY" -m pip install -e ".[gui]"
 
 # 4. lada (mosaic removal) and its weights
 [ -d lada ] || git clone https://github.com/ladaapp/lada.git
@@ -41,3 +41,5 @@ download "$base/lada_mosaic_restoration_model_generic_v1.2.pth" lada/model_weigh
 echo ""
 echo "Setup complete. Activate the environment with:"
 echo "    source venv/bin/activate"
+echo "Then start the GUI with:"
+echo "    wy-video-mosaic-restore-gui"

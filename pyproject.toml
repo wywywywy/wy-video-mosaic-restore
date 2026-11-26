@@ -28,9 +28,14 @@ dependencies = [
 # Linux Triton ships with torch, so the marker installs nothing extra there.
 #   pip install -e ".[compile]"
 compile = ["triton-windows; sys_platform == 'win32'"]
+# Desktop GUI (wy-video-mosaic-restore-gui):  pip install -e ".[gui]"
+gui = ["PySide6>=6.6"]
 
 [project.scripts]
 wy-video-mosaic-restore = "video_restore.cli:main"
+
+[project.gui-scripts]
+wy-video-mosaic-restore-gui = "video_restore.gui.app:main"
 
 [tool.setuptools.packages.find]
 include = ["video_restore*"]

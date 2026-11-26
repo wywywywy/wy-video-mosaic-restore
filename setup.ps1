@@ -19,9 +19,9 @@ Write-Host "Installing PyTorch..."
 & $py -m pip install --upgrade pip
 & $py -m pip install torch torchvision --index-url $CudaIndex
 
-# 3. This package and its dependencies
+# 3. This package and its dependencies (plus the GUI)
 Write-Host "Installing wy-video-mosaic-restore..."
-& $py -m pip install -e .
+& $py -m pip install -e ".[gui]"
 
 # 4. lada (mosaic removal) and its weights
 if (-not (Test-Path lada)) {
@@ -45,3 +45,5 @@ foreach ($name in $weights.Keys) {
 Write-Host ""
 Write-Host "Setup complete. Activate the environment with:"
 Write-Host "    .\venv\Scripts\Activate.ps1"
+Write-Host "Then start the GUI with:"
+Write-Host "    wy-video-mosaic-restore-gui"

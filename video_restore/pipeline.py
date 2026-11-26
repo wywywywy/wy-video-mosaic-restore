@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from fractions import Fraction
 from pathlib import Path
 
@@ -61,10 +62,23 @@ def _device_index(device: str) -> int:
     return int(device.split(":", 1)[1]) if ":" in device else 0
 
 
-def run(cfg: RunConfig, info: VideoInfo, log: logging.Logger) -> None:
+# progress(done, total) is called once per encoded frame. phase(name) is called
+# at coarse milestones ("loading", "encoding", "remuxing"). When no progress
+# callback is given, a tqdm bar is shown instead (the interactive CLI default).
+ProgressFn = Callable[[int, int], None]
+PhaseFn = Callable[[str], None]
+
+
+def run(cfg: RunConfig, info: VideoInfo, log: logging.Logger,
+        progress: ProgressFn | None = None, phase: PhaseFn | None = None) -> None:
+    def _phase(name: str) -> None:
+        if phase is not None:
+            phase(name)
+
     # Validate the encoder up front so we fail in milliseconds, not after
     # loading models and decoding the first frame.
     ensure_encoder_available(cfg.encoder)
+    _phase("loading")
 
     # --- Stage 1: source (RGB uint8 frames) ---
     lada_src = None
@@ -118,6 +132,7 @@ def run(cfg: RunConfig, info: VideoInfo, log: logging.Logger) -> None:
 
             frames = (tensor_to_rgb_uint8(t) for t in stream)
 
+        _phase("encoding")
         # --- Stage 4: encode ---
         # The encoder write runs on its own thread so the blocking pipe I/O
         # overlaps GPU compute (see ThreadedWriter).
@@ -126,8 +141,14 @@ def run(cfg: RunConfig, info: VideoInfo, log: logging.Logger) -> None:
                      cq=cfg.encode_cq, verbose=cfg.verbose) as enc:
             writer = ThreadedWriter(enc)
             try:
-                for frame in tqdm(frames, total=total, unit="f"):
-                    writer.write(to_rgb24_bytes(frame))
+                if progress is None:
+                    for frame in tqdm(frames, total=total, unit="f"):
+                        writer.write(to_rgb24_bytes(frame))
+                else:
+                    progress(0, total)
+                    for i, frame in enumerate(frames, 1):
+                        writer.write(to_rgb24_bytes(frame))
+                        progress(i, total)
             finally:
                 writer.close()
         encode_done = True
@@ -148,6 +169,7 @@ def run(cfg: RunConfig, info: VideoInfo, log: logging.Logger) -> None:
             tmp.unlink(missing_ok=True)
 
     # --- remux audio ---
+    _phase("remuxing")
     log.info("video encoded -> %s; remuxing audio", tmp.name)
     audio.finalize_output(tmp, info.path, cfg.output, info.has_audio)
     elapsed = time.time() - start

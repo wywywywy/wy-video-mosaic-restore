@@ -1,5 +1,35 @@
 # wy-video-mosaic-restore
 
+## TL;DR
+
+You need an NVIDIA GPU, Python 3.11+, and `ffmpeg` on PATH (`winget install ffmpeg`
+on Windows). Then, from the repo root:
+
+**Windows**
+
+```
+.\setup.ps1
+.\venv\Scripts\Activate.ps1
+wy-video-mosaic-restore-gui
+```
+
+**Linux**
+
+```
+./setup.sh
+source venv/bin/activate
+wy-video-mosaic-restore-gui
+```
+
+Drop your videos onto the window and click **Start queue**. The defaults (mosaic
+removal, 2x upscale, 2x frame rate, AV1) are a good starting point. To try
+settings on a short clip first, select a video and click **Preview…**. Each
+output is saved next to its source as `<name>_restored.mp4`.
+
+The rest of this README covers the details and the command-line version.
+
+---
+
 A script to remove mosaic and upscale (e.g. 1080p to 4k) and frame interpolate (e.g. 30fps to 60fps) a video file.
 
 It takes a video and runs, in a single pass:
@@ -139,33 +169,68 @@ wy-video-mosaic-restore --input clip.mp4 --encoder libaom-av1 --encoder-preset 6
 
 ### Options
 
-| Option                      | Default                | Description                                                         |
-| --------------------------- | ---------------------- | ------------------------------------------------------------------- |
-| `--input PATH`              | required               | Source video                                                        |
-| `--output PATH`             | `<input>_restored.mp4` | Output file                                                         |
-| `--upscale {1,2,3,4}`       | 2                      | Upscale factor (1 = skip)                                           |
-| `--upscaler NAME`           | `nvvfx`                | Upscale backend: `nvvfx` or `realesrgan`                            |
-| `--upscale-model PATH`      | none                   | Weights for `realesrgan` (an ESRGAN-family `.pth`)                  |
-| `--upscale-tile INT`        | 0                      | Tile size to bound VRAM (0 = no tiling)                             |
-| `--compile`                 | off                    | torch.compile the upscaler (~15% faster; needs triton, ~20s warmup) |
-| `--rife-multiplier {1,2,4}` | 2                      | Interpolation factor (1 = skip)                                     |
-| `--encode-cq INT`           | 24                     | AV1 quality, lower = better                                         |
-| `--encoder NAME`            | `av1_nvenc`            | Video encoder (`av1_nvenc`, `libaom-av1`, `libsvtav1` if built)     |
-| `--encoder-preset NAME`     | `p7`                   | Encoder preset (nvenc `p1`-`p7`; aom/svt `0`-`8`)                   |
-| `--lada-model NAME/PATH`    | `basicvsrpp-v1.2`      | Mosaic restoration model                                            |
-| `--detect-model NAME/PATH`  | `v4-fast`              | Mosaic detection model                                              |
-| `--skip-mosaic`             | off                    | Skip the lada stage                                                 |
-| `--max-clip-length INT`     | 180                    | lada clip buffer (temporal stability vs memory)                     |
-| `--device STR`              | `cuda`                 | Torch device                                                        |
-| `--fp16 / --no-fp16`        | on                     | Half precision for the models                                       |
-| `--rife-weights PATH`       | `rife/flownet.pkl`     | RIFE weights                                                        |
-| `--temp-dir PATH`           | output dir             | Scratch dir for the intermediate video                              |
-| `--dry-run`                 | off                    | Probe, print plan, exit                                             |
-| `--verbose`                 | off                    | Verbose logging (prints the ffmpeg command)                         |
+| Option                      | Default                | Description                                                                 |
+| --------------------------- | ---------------------- | --------------------------------------------------------------------------- |
+| `--input PATH`              | required               | Source video                                                                |
+| `--output PATH`             | `<input>_restored.mp4` | Output file                                                                 |
+| `--upscale {1,2,3,4}`       | 2                      | Upscale factor (1 = skip)                                                   |
+| `--upscaler NAME`           | `nvvfx`                | Upscale backend: `nvvfx` or `realesrgan`                                    |
+| `--upscale-model PATH`      | none                   | Weights for `realesrgan` (an ESRGAN-family `.pth`)                          |
+| `--upscale-tile INT`        | 0                      | Tile size to bound VRAM (0 = no tiling)                                     |
+| `--compile`                 | off                    | torch.compile the upscaler (~15% faster; needs triton, ~20s warmup)         |
+| `--rife-multiplier {1,2,4}` | 2                      | Interpolation factor (1 = skip)                                             |
+| `--encode-cq INT`           | 24                     | AV1 quality, lower = better                                                 |
+| `--encoder NAME`            | `av1_nvenc`            | Video encoder (`av1_nvenc`, `libaom-av1`, `libsvtav1` if built)             |
+| `--encoder-preset NAME`     | `p7`                   | Encoder preset (nvenc `p1`-`p7`; aom/svt `0`-`8`)                           |
+| `--lada-model NAME/PATH`    | `basicvsrpp-v1.2`      | Mosaic restoration model                                                    |
+| `--detect-model NAME/PATH`  | `v4-fast`              | Mosaic detection model                                                      |
+| `--skip-mosaic`             | off                    | Skip the lada stage                                                         |
+| `--max-clip-length INT`     | 180                    | lada clip buffer (temporal stability vs memory)                             |
+| `--device STR`              | `cuda`                 | Torch device                                                                |
+| `--fp16 / --no-fp16`        | on                     | Half precision for the models                                               |
+| `--rife-weights PATH`       | `rife/flownet.pkl`     | RIFE weights                                                                |
+| `--temp-dir PATH`           | output dir             | Scratch dir for the intermediate video                                      |
+| `--dry-run`                 | off                    | Probe, print plan, exit                                                     |
+| `--verbose`                 | off                    | Verbose logging (prints the ffmpeg command)                                 |
+| `--clip-start SECONDS`      | none                   | Process only a short clip from here (preview); output `<input>_preview.mp4` |
+| `--clip-duration SECONDS`   | 2                      | Clip length for `--clip-start`                                              |
+| `--progress-json`           | off                    | JSON-lines events on stdout instead of a progress bar (for tools)           |
+| `--cancel-file PATH`        | none                   | Cancel cleanly once this file exists                                        |
+| `--parent-pid PID`          | none                   | Cancel cleanly if this process exits                                        |
 
 The output frame rate is `source_fps * rife-multiplier`. Audio duration is
 unchanged, and interpolation is tail-padded so the output video duration matches
 the source, keeping A/V in sync.
+
+## GUI
+
+A desktop GUI (PySide6) wraps the CLI with a batch queue and a before/after
+preview:
+
+```
+wy-video-mosaic-restore-gui          # or: python -m video_restore.gui
+```
+
+The setup scripts install it. After a manual setup, add it with `pip install -e ".[gui]"`.
+
+- **Queue**: drop files or folders onto the window (or _Add files_). Jobs run
+  one at a time; _Skip current_ cancels the running job and moves on, _Stop_
+  cancels it and halts the queue. The queue, your last settings and presets are
+  saved between sessions.
+- **Settings**: every CLI option, per job. Select several jobs to edit them
+  together, or use _Apply to all pending_. Invalid combinations (e.g.
+  Real-ESRGAN without a model, missing weights, two jobs writing the same file)
+  are flagged and block that job from starting.
+- **Checks**: each job runs the `--dry-run` preflight before it starts; _Run
+  checks_ does it on demand. Results show in the _Details_ tab, along with the
+  plan and the live frames / fps / ETA.
+- **Preview** (Ctrl+P or double-click a job): scrub to a position, render a
+  short clip with the job's current settings, then compare source and result
+  with a wipe or side-by-side view (wheel to zoom, right-drag to pan).
+
+Each job runs as a separate `python -m video_restore.cli` process, so a CUDA
+crash can't take the GUI down and VRAM is fully released between jobs. Closing
+the GUI cancels the running job cleanly.
 
 ## How it works
 

@@ -74,17 +74,25 @@ _CHECKS = [
 ]
 
 
+def preflight_results(cfg: RunConfig) -> list[tuple[str, bool, str]]:
+    """Run all checks; return (name, ok, detail-or-error) for each."""
+    results = []
+    for name, fn in _CHECKS:
+        try:
+            results.append((name, True, fn(cfg)))
+        except Exception as e:  # noqa: BLE001 - report any failure, keep checking
+            results.append((name, False, str(e)))
+    return results
+
+
 def run_preflight(cfg: RunConfig, log: logging.Logger) -> bool:
     """Run all checks, print a report, and return True iff everything passed."""
     print("\npreflight checks:")
-    all_ok = True
-    for name, fn in _CHECKS:
-        try:
-            detail = fn(cfg)
-            print(f"  [OK]   {name}: {detail}")
-        except Exception as e:  # noqa: BLE001 - report any failure, keep checking
-            all_ok = False
-            print(f"  [FAIL] {name}: {e}")
+    results = preflight_results(cfg)
+    for name, ok, detail in results:
+        tag = "[OK]  " if ok else "[FAIL]"
+        print(f"  {tag} {name}: {detail}")
+    all_ok = all(ok for _, ok, _ in results)
     print("\nAll checks passed -- ready to run."
           if all_ok else "\nSome checks failed -- see above.")
     return all_ok
